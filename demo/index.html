@@ -164,7 +164,7 @@
     d.chapters.forEach(function (c, i) {
       var b = document.createElement("button"); b.className = "chap"; b.type = "button";
       b.innerHTML = "<span>" + fmt(c.t) + "</span>" + esc(c.label);
-      b.onclick = function () { v.currentTime = c.t; v.play(); };
+      b.onclick = function () { if (v.error) { pressedBroken(); return; } v.currentTime = c.t; var p = v.play(); if (p && p.catch) p.catch(function () { if (v.error) pressedBroken(); }); };
       box.appendChild(b);
     });
     v.addEventListener("timeupdate", function () {
@@ -207,16 +207,29 @@
   v.addEventListener("ended", function () { post("demoEvent", { t: t, type: "complete", seconds: Math.floor(v.duration || maxT) }); });
   // Nov 24 2026: whether they pressed play, and whether the video failed to play for them (an error, or nothing
   // playing 12 seconds after pressing play), so a broken video is never mistaken for someone not interested.
-  var played = false, failedSent = false;
-  function failed(msg) { if (failedSent) return; failedSent = true; post("demoEvent", { t: t, type: "error", seconds: maxT, message: msg }); }
+  // Dec 2 2026: email scanners (Microsoft Safe Links) load every link minutes after the email lands, and their browser
+  // cannot play this video. So an error only counts once a person pressed play, and the page only counts as opened
+  // once a person scrolls, taps, types or presses play, or keeps it on screen for 15 seconds.
+  var played = false, failedSent = false, loadErrSent = false, opened = false;
+  function open() { if (opened) return; opened = true; post("demoEvent", { t: t, type: "open", seconds: maxT }); }
+  ["pointerdown", "touchstart", "keydown", "wheel"].forEach(function (ev) { window.addEventListener(ev, function (e) { if (e.isTrusted) open(); }, { passive: true, capture: true }); });
+  var shown = 0;
+  setInterval(function () { if (document.visibilityState === "visible" && document.hasFocus()) { shown++; if (shown >= 15) open(); } }, 1000);
+  function errText() { var c = v.error && v.error.code; var names = { 1: "loading was stopped", 2: "a network error", 3: "the video could not be decoded", 4: "the video format or address was not accepted" }; return "video error: " + (names[c] || "unknown") + (c ? " (code " + c + ")" : ""); }
+  function failed(msg) { if (failedSent) return; failedSent = true; post("demoEvent", { t: t, type: "error", played: true, seconds: maxT, message: msg }); }
   v.addEventListener("play", function () {
-    if (played) return; played = true;
+    if (played) return; played = true; open();
     post("demoEvent", { t: t, type: "play", seconds: maxT });
+    if (v.error) { failed(errText()); return; }
     setTimeout(function () { if (maxT < 1 && v.currentTime < 1 && !v.ended) failed(v.paused ? "stopped before it started (paused within 12 seconds)" : "nothing played 12 seconds after pressing play"); }, 12000);
   });
+  // A video that already failed to load never fires "play" (the browser refuses to start it), so tapping it, or a
+  // chapter, is the person pressing play.
+  function pressedBroken() { if (!played) { played = true; open(); post("demoEvent", { t: t, type: "play", seconds: maxT }); } failed(errText()); }
+  v.addEventListener("pointerdown", function (e) { if (e.isTrusted && v.error) pressedBroken(); });
   v.addEventListener("error", function () {
-    var c = v.error && v.error.code; var names = { 1: "loading was stopped", 2: "a network error", 3: "the video could not be decoded", 4: "the video format or address was not accepted" };
-    failed("video error: " + (names[c] || "unknown") + (c ? " (code " + c + ")" : ""));
+    if (played) { failed(errText()); return; }
+    if (!loadErrSent) { loadErrSent = true; post("demoEvent", { t: t, type: "error", played: false, seconds: 0, message: errText() }); }
   });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden" && maxT > lastSent) { lastSent = maxT; post("demoEvent", { t: t, type: "progress", seconds: maxT }); } });
   v.addEventListener("contextmenu", function (e) { e.preventDefault(); });
