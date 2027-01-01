@@ -129,22 +129,22 @@ test("next step: they sign up with Apply on their walkthrough (code filled in), 
   assert.ok(!html.includes("He reaches out himself"));
 });
 
-test("Nov 24 2026: the first email and the call are plain, in Asenso's own words (digital platform, no on-site trainers or staff); affiliates are told to add one personal line", () => {
+test("Nov 24 2026: the first email and the call are plain, in Asenso's own words (a question, then what the app is); affiliates are told to add one personal line", () => {
   const b = K.email("intro", { firstName: "Maria", building: "The Brook", url: "https://amenityfit.app/demo/?t=abc" }, { me: "Pat", code: "ANA7" }).body;
-  assert.match(b, /^Hi Maria,\n\nI wanted to share something for the gym at The Brook\. AmenityFit is a digital platform that gives residents personalized workouts tailored to the exact equipment already in your gym\. It requires no on-site trainers or staff involvement, and your team gets a monthly report on how residents use it\. Residents never pay anything\.\n\nIt was built by Asenso Ampim, who played professional basketball for nearly a decade, then spent 7 years as a personal trainer before founding it\.\n\nHere is a private 7-minute walkthrough/);
+  assert.ok(b.startsWith("Hi Maria,\n\nDo you know how many of your residents actually use the gym at The Brook?\n\nI wanted to share AmenityFit with you. It's an app that gives each resident a workout plan made for the exact equipment in their gym. There are no trainers and nothing for your staff to run, and you get a monthly report on how your residents are using it. Residents never pay anything.\n\nIt was built by Asenso Ampim, who played professional basketball for nearly a decade, then spent 7 years as a personal trainer, including in the gyms inside his clients' own buildings.\n\nHere is a private 8-minute walkthrough"), b);
   assert.doesNotMatch(b, /[—–]|\bAI\b/);
-  assert.match(K.email("call", { firstName: "Maria", building: "The Brook", url: "x" }, { me: "Pat" }).body, /do your residents use the gym at The Brook much\?[\s\S]*No on-site trainers or staff involvement[\s\S]*Can I send you a brief walkthrough\? It's a 7-minute video\./);
+  assert.match(K.email("call", { firstName: "Maria", building: "The Brook", url: "x" }, { me: "Pat" }).body, /do your residents use the gym at The Brook much\?[\s\S]*No on-site trainers or staff involvement[\s\S]*Can I send you a brief walkthrough\? It's an? 8-minute video\./);
   assert.ok(K.TALK.some(([h, t]) => h === "Make it yours" && /one line at the top in your own words/.test(t)));
   assert.ok(K.TALK.some(([h]) => h === "The problem it solves"));
   assert.match(K.LIBRARY.find((l) => l[0] === "intro")[2], /Add one personal line at the top/);
 });
 
 test("Nov 24 2026: every first message says plainly it is an app with no trainers on site, and no subject says personal trainer", () => {
-  const L = "no on-site trainers or staff involvement";
+  const L = "no trainers and nothing for your staff to run|no on-site trainers or staff involvement";
   const lead = { firstName: "Maria", building: "The Brook", url: "https://amenityfit.app/demo/?t=x" };
   for (const k of ["intro", "linkedin", "call"]) assert.match(K.email(k, lead, { me: "Pat", code: "AB12" }).body, new RegExp(L, "i"), k);
   for (const [k] of K.LIBRARY) assert.doesNotMatch(K.email(k, lead, { me: "Pat" }).subject, /personal trainer/i, k);
-  assert.ok(K.TALK.find((x) => x[0] === "What it is")[1].includes("No on-site trainers or staff involvement, nothing for the team to run"));
+  assert.ok(K.TALK.find((x) => x[0] === "What it is")[1].includes("There are no trainers and nothing for the staff to run"));
 });
 
 test("stage shows exact watched time, pressed play and video errors (Nov 24 2026)", () => {
